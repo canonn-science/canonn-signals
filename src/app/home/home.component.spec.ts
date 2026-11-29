@@ -477,6 +477,10 @@ describe('HomeComponent', () => {
     });
   });
 
+  it('builds the header EDDN link from the system id64 (issue #160)', () => {
+    expect(component.eddnSystemUrl(10477373803n)).toBe('https://edgalaxydata.space/eddn-lookup-v2/systems/10477373803');
+  });
+
   describe('Megaships panel (issue #114)', () => {
     const SYSTEM_A = 1000;
     const SYSTEM_B = 2000;

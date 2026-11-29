@@ -37,7 +37,7 @@ The RegionMap is used from https://github.com/klightspeed/EliteDangerousRegionMa
 ## Credits
 * CMDR Elfener for the original implementation
 * CMDR Dark Session for the Angular implementation
-* CMDR Bravada Cadelanne for [EliteDangerousRegionMap](https://github.com/klightspeed/EliteDangerousRegionMap) and the [EDDN Lookup API](https://edgalaxydata.space/eddn-lookup/) used for the Simbad data
+* CMDR Bravada Cadelanne for [EliteDangerousRegionMap](https://github.com/klightspeed/EliteDangerousRegionMap) and the [EDDN Lookup API](https://edgalaxydata.space/eddn-lookup-v2/scalar/)
 * CMDR [Spansh](https://spansh.co.uk) for use of his APIs and galaxy dumps
 * CMDR Orvidius / [EDAstro](https://edastro.com) for use of the [Galactic Exploration Catalog](https://edastro.com/gec) apis, nebulae-coordinates and Green Gas Giant datasets
 * CMDR Robbie for use of the body asset images from [EDDiscovery](https://github.com/EDDiscovery/ImageRepository/)
