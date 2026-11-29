@@ -298,7 +298,8 @@ Organized into five main categories with dedicated sections:
 - **Galactic Exploration Catalog**: Supplementary exploration data
 - **Canonn API**: Codex biology/geology classification and signal data
 - **EDAstro**: Region and exploration data
-- **SIMBAD / EDGalaxyData**: Real-star catalogue cross-reference (via the EDDN lookup API)
+- **SIMBAD**: Real-star catalogue cross-reference
+- **EDGalaxyData**: Links to indexed EDDN journals for systems and bodies
 - **EDDN Network**: Community-contributed data
 
 #### Data Caching

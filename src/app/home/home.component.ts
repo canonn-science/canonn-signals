@@ -19,6 +19,7 @@ import { CanonnLogoComponent } from '../canonn-logo/canonn-logo.component';
 import { DecimalPipe } from '@angular/common';
 import { BODY_TYPE } from '../data/body-types';
 import { logger } from '../data/logger';
+import { eddnSystemUrl } from '../data/eddn-lookup';
 import { decodeHtmlEntities } from '../data/html-entities';
 import { CREDITS_HTML } from '../data/credits.generated';
 import { findNearestNebulae, NearestNebula } from '../data/nebulae';
@@ -729,6 +730,7 @@ export class HomeComponent implements OnInit, OnDestroy {
     const exportData = buildSystemExport(data, this.bodies(), this.enrichment, now);
     downloadJson(systemExportFilename(data.system.name), serializeSystemExport(exportData));
   }
+  public readonly eddnSystemUrl = eddnSystemUrl;
   public encodeURIComponent(value: string): string {
     return encodeURIComponent(value);
   }

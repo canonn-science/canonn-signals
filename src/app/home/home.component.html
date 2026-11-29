@@ -79,12 +79,12 @@
             <img src="assets/icons/Papirus-Team-Papirus-Mimetypes-App-json.svg" alt="EDSM JSON"
               title="View the EDSM dump" class="title-link-icon" />
           </a>
-          <a [href]="'https://edgalaxydata.space/eddn-lookup/systems.php?systemName=' + encodeURIComponent(data.system.name) + '&systemId64=' + data.system.id64"
+          <a [href]="eddnSystemUrl(data.system.id64)"
             target="_blank" rel="noopener noreferrer" class="title-link">
             <img src="assets/icons/eddn.png" alt="ED Galaxy Data" title="View on EDDN journals on ED Galaxy Data"
               class="title-link-icon title-link-icon--light" />
           </a>
-          <a [href]="'https://edgalaxydata.space/eddn-lookup/systems.php?systemName=' + encodeURIComponent(data.system.name) + '&systemId64=' + data.system.id64"
+          <a [href]="eddnSystemUrl(data.system.id64)"
             target="_blank" rel="noopener noreferrer"
             style="display: inline-flex; align-items: center; margin-left: -0.5em;">
             <img src="assets/icons/Papirus-Team-Papirus-Mimetypes-App-json.svg" alt="ED Galaxy Data"

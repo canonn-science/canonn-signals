@@ -5,6 +5,7 @@ import { DialogShellComponent } from '../dialog-shell/dialog-shell.component';
 import { SystemBody, EdGalaxyData } from '../../home/home.component';
 import { formatBodyJson } from './format-body-json';
 import { BodyEnrichmentService } from '../../data/body-enrichment.service';
+import { eddnBodyUrl, eddnSystemAddress } from '../../data/eddn-lookup';
 
 /** Data passed to the body-JSON dialog when it is opened. */
 export interface JsonDialogData {
@@ -52,19 +53,16 @@ export class JsonDialogComponent {
 
   private buildEdGalaxyHref(): string {
     const { body, edGalaxyData } = this.data;
-    const systemName = encodeURIComponent(edGalaxyData?.Name || body.bodyData.name);
-    const systemId64 = edGalaxyData?.SystemAddress || body.bodyData.id64;
-    return 'https://edgalaxydata.space/eddn-lookup/bodies.php'
-      + `?systemName=${systemName}`
-      + `&systemId64=${systemId64}`
-      + `&bodyId=${this.edGalaxyBodyId(body)}`;
+    const systemAddress = edGalaxyData?.SystemAddress
+      || eddnSystemAddress(body.bodyData.id64 ?? body.parent?.bodyData.id64 ?? 0);
+    return eddnBodyUrl(systemAddress, this.edGalaxyBodyId(body));
   }
 
   /** Body id for the EDGalaxyData lookup, falling back to the parent's id for rings/belts. */
   private edGalaxyBodyId(b: SystemBody): number {
     if (!b || !b.bodyData) { return -1; }
     const bid = typeof b.bodyData.bodyId === 'number' ? b.bodyData.bodyId : -1;
-    if (bid && bid > -1) {
+    if (bid > -1) {
       return bid;
     }
     if (b.parent?.bodyData && typeof b.parent.bodyData.bodyId === 'number' && b.parent.bodyData.bodyId > -1) {
