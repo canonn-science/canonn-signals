@@ -1401,6 +1401,7 @@ describe('SystemBodyComponent (extended coverage)', () => {
     it('opens the collision dialog with this body name and the candidate details', async () => {
       render(makeBody({ name: 'X 1 b' }));
       component.collisionStatus.set({
+        searchedDays: null,
         isCandidate: true, partnerName: 'X 1 c', synodicPeriodDays: 8, combinedRadiiKm: 5000,
         upcomingCollisions: [], simultaneousPartners: [],
         nextCollision: {
@@ -1415,7 +1416,7 @@ describe('SystemBodyComponent (extended coverage)', () => {
       expect(lastDialogData().nextCollision.minSeparationKm).toBe(1000);
     });
 
-    it('caps the diagram span for a pair whose near-1:1 resonance gives it a huge synodic period', async () => {
+    it('caps the diagram span for a binary pair whose near-1:1 resonance gives it a huge synodic period', async () => {
       // A crossing-orbit sibling pair with near-identical periods (as in a real system) has a
       // synodic period of hundreds of days — ten periods would span years, both mostly empty and
       // (via the underlying nested-pair search) very slow. The diagram span must stay capped at
@@ -1426,6 +1427,7 @@ describe('SystemBodyComponent (extended coverage)', () => {
       parent.subBodies = [bodyB, bodyC];
       render(bodyB);
       component.collisionStatus.set({
+        searchedDays: 1000,
         isCandidate: true, partnerName: 'X 1 c', synodicPeriodDays: 622.8, combinedRadiiKm: 5000,
         upcomingCollisions: [], simultaneousPartners: [],
         nextCollision: {
@@ -1445,6 +1447,22 @@ describe('SystemBodyComponent (extended coverage)', () => {
       const appService = TestBed.inject(AppService) as any;
       const now = appService.nowOverride() ?? Date.now();
       expect(endMsArg - now).toBeLessThanOrEqual(180 * MS_PER_DAY + 1);
+    });
+
+    it('draws all ten synodic periods when no binary member is involved', async () => {
+      const parent = makeBody({ name: 'X 1' });
+      const bodyB = makeBody({ name: 'X 1 b' }, parent);
+      parent.subBodies = [bodyB, makeBody({ name: 'X 1 c' }, parent)];
+      render(bodyB);
+      component.collisionStatus.set({
+        searchedDays: null,
+        isCandidate: true, partnerName: 'X 1 c', synodicPeriodDays: 622.8, combinedRadiiKm: 5000,
+        upcomingCollisions: [], simultaneousPartners: [], nextCollision: null,
+      });
+
+      await component.showCollisionDialog();
+
+      expect(orbitalWorkerStub.upcomingContactsWithin.mock.calls[0][1]).toBeCloseTo(6228, 6);
     });
 
     it('does nothing when the body is not a collision candidate', async () => {
@@ -1468,6 +1486,7 @@ describe('SystemBodyComponent (extended coverage)', () => {
       orbitalWorkerStub.partnerSeparationSeries.mockResolvedValue([{ tMs: 0, sepKm: 1000 }]);
       render(moon1a);
       component.collisionStatus.set({
+        searchedDays: null,
         isCandidate: true, partnerName: '2', synodicPeriodDays: 8, combinedRadiiKm: 5000,
         upcomingCollisions: [], simultaneousPartners: [],
         nextCollision: {
@@ -1501,6 +1520,7 @@ describe('SystemBodyComponent (extended coverage)', () => {
       orbitalWorkerStub.partnerSeparationSeries.mockResolvedValue([{ tMs: 0, sepKm: 1000 }]);
       render(moon1a);
       component.collisionStatus.set({
+        searchedDays: null,
         isCandidate: true, partnerName: '2 b', synodicPeriodDays: 8, combinedRadiiKm: 5000,
         upcomingCollisions: [], simultaneousPartners: [],
         nextCollision: {
@@ -1535,6 +1555,7 @@ describe('SystemBodyComponent (extended coverage)', () => {
       orbitalWorkerStub.partnerSeparationSeries.mockResolvedValue([{ tMs: 0, sepKm: 1000 }]);
       render(body2);
       component.collisionStatus.set({
+        searchedDays: null,
         isCandidate: true, partnerName: '1 a', synodicPeriodDays: 8, combinedRadiiKm: 5000,
         upcomingCollisions: [], simultaneousPartners: [],
         nextCollision: {
@@ -1566,6 +1587,7 @@ describe('SystemBodyComponent (extended coverage)', () => {
       // leaves our in-progress status intact when render() calls detectChanges().
       (component as any).collisionBody = body;
       component.collisionStatus.set({
+        searchedDays: null,
         isCandidate: true, partnerName: '1 c', synodicPeriodDays: 6.8, combinedRadiiKm: 1423,
         upcomingCollisions: [], simultaneousPartners: ['1 b'],
         nextCollision: {

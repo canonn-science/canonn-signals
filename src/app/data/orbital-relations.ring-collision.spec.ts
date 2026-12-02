@@ -141,6 +141,7 @@ describe('OrbitalRelationsService.detectRingCollisionStatus', () => {
     // as a hit regardless of where 1a actually was at that moment.
     const barycentre = makeBody('Barycentre', null, { type: BODY_TYPE.Barycentre });
     const body1 = makeBody('1', barycentre, {
+      type: BODY_TYPE.Barycentre,
       semiMajorAxis: 0.0000468578213261962, orbitalEccentricity: 0.198392, orbitalInclination: -4.164512,
       argOfPeriapsis: 173.768076, ascendingNode: -100.3383, meanAnomaly: 233.703906,
       orbitalPeriod: 0.283064148217593, timestamps: ts,
@@ -164,6 +165,11 @@ describe('OrbitalRelationsService.detectRingCollisionStatus', () => {
       argOfPeriapsis: 173.768076, ascendingNode: -100.3383, orbitalInclination: -4.164512,
       meanAnomaly: 180, orbitalPeriod: 10, timestamps: ts,
     });
+
+    // Under an ordinary planet the moon is not matched outside it (#155).
+    body1.bodyData.type = BODY_TYPE.Planet;
+    expect(service.detectRingCollisionStatuses(barycentre, now).every(s => s.self?.name !== '1 a')).toBe(true);
+    body1.bodyData.type = BODY_TYPE.Barycentre;
 
     const status = service.detectRingCollisionStatus(moon1a, now);
     expect(status.isCandidate).toBe(true);
@@ -277,6 +283,7 @@ describe('OrbitalRelationsService.detectRingCollisionStatus', () => {
     // body 2's rings every close approach, repeatedly, well inside the contact band.
     const barycentre = makeBody('Barycentre', null, { type: BODY_TYPE.Barycentre });
     const body1 = makeBody('1', barycentre, {
+      type: BODY_TYPE.Barycentre,
       semiMajorAxis: 0.0000476744237542346, orbitalEccentricity: 0.0869, orbitalInclination: -3.691517,
       argOfPeriapsis: 246.910533, ascendingNode: -16.844281, meanAnomaly: 46.56284,
       orbitalPeriod: 0.228280919016204, radius: 6363.211, timestamps: ts,
@@ -293,6 +300,11 @@ describe('OrbitalRelationsService.detectRingCollisionStatus', () => {
       argOfPeriapsis: 356.875202, ascendingNode: -159.524488, meanAnomaly: 161.705977,
       orbitalPeriod: 0.106452093634259, radius: 337.0178125, timestamps: ts,
     });
+
+    // Under an ordinary planet the moon is not matched outside it (#155).
+    body1.bodyData.type = BODY_TYPE.Planet;
+    expect(service.detectRingCollisionStatuses(barycentre, now).every(s => s.self?.name !== '1 a')).toBe(true);
+    body1.bodyData.type = BODY_TYPE.Barycentre;
 
     const status = service.detectRingCollisionStatus(moon1a, now);
     expect(status.isCandidate).toBe(true);

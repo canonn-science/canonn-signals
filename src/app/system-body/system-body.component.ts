@@ -87,7 +87,9 @@ const SIMULTANEOUS_COLLISION_HORIZON_DAYS = 180;
 /** Width of the collision dialog's distance-over-time diagram, in synodic periods. */
 const COLLISION_DIAGRAM_SYNODIC_PERIODS = 10;
 /**
- * Hard cap (days) on the diagram's span, reusing {@link SIMULTANEOUS_COLLISION_HORIZON_DAYS} as
+ * Hard cap (days) on the diagram's span for pairs involving a binary member, whose contacts need a
+ * dense and therefore slow time scan. Shared-frame pairs are not capped. Reuses
+ * {@link SIMULTANEOUS_COLLISION_HORIZON_DAYS} as
  * the same "near-term" scope already used right next to it in the dialog. Ten synodic periods is
  * normally just days to weeks, but two orbits locked near a 1:1 resonance (near-identical periods,
  * as with a real crossing-orbit sibling pair) have a synodic period of hundreds of days, ballooning
@@ -1550,6 +1552,7 @@ export class SystemBodyComponent implements OnChanges {
         simultaneousPartners: status.simultaneousPartners,
         simultaneousCollisions,
         separationDiagram,
+        searchedDays: status.searchedDays,
       } satisfies CollisionDialogData,
     });
   }
@@ -1576,6 +1579,7 @@ export class SystemBodyComponent implements OnChanges {
         nextCollision: status.nextCollision,
         upcomingCollisions: status.upcomingCollisions,
         systemName: this.edGalaxyData()?.Name ?? '',
+        searchedDays: status.searchedDays,
         separationDiagram: await this.buildRingCollisionDistanceDiagram(body, status),
       } satisfies RingCollisionDialogData,
     });
@@ -1604,7 +1608,7 @@ export class SystemBodyComponent implements OnChanges {
     if (!partner) { return null; }
 
     const now = this.appService.nowOverride() ?? Date.now();
-    const spanMs = Math.min(synMs * COLLISION_DIAGRAM_SYNODIC_PERIODS, COLLISION_DIAGRAM_MAX_SPAN_DAYS * MS_PER_DAY);
+    const spanMs = this.collisionDiagramSpanMs(synMs, status.searchedDays);
     const endMs = now + spanMs;
     const { series: samples, contacts: windowContactsRaw } = await this.orbitalWorker.ringCollisionDiagram(
       body, partner, now, endMs, COLLISION_DIAGRAM_SAMPLES, spanMs / MS_PER_DAY, now,
@@ -1630,6 +1634,12 @@ export class SystemBodyComponent implements OnChanges {
     };
   }
 
+  /** Ten synodic periods, capped only when a binary member is involved (`searchedDays` is set). */
+  private collisionDiagramSpanMs(synMs: number, searchedDays: number | null): number {
+    const fullMs = synMs * COLLISION_DIAGRAM_SYNODIC_PERIODS;
+    return searchedDays === null ? fullMs : Math.min(fullMs, COLLISION_DIAGRAM_MAX_SPAN_DAYS * 1000 * 60 * 60 * 24);
+  }
+
   /**
    * Builds the distance-over-time samples for the collision dialog's synodic-period diagram:
    * one centre-to-centre separation curve from this body to each sibling it directly collides
@@ -1651,7 +1661,7 @@ export class SystemBodyComponent implements OnChanges {
     // to scale to.
     const synMs = (status.synodicPeriodDays ?? 0) * MS_PER_DAY;
     if (!(synMs > 0)) { return null; }
-    const cappedMs = Math.min(synMs * COLLISION_DIAGRAM_SYNODIC_PERIODS, COLLISION_DIAGRAM_MAX_SPAN_DAYS * MS_PER_DAY);
+    const cappedMs = this.collisionDiagramSpanMs(synMs, status.searchedDays);
     // A binary encounter can be most of a year away: keep the next collision on the chart, with a
     // 5% margin so its marker isn't on the edge.
     const nextEndMs = status.nextCollision?.end.getTime() ?? now;
