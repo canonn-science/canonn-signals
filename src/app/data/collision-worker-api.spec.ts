@@ -63,7 +63,7 @@ describe('collision-worker-api', () => {
 
     expect(api.simultaneousCollisionsWithin(dto, 180, now)).toEqual(core.simultaneousCollisionsWithin(a, 180, now));
     expect(api.upcomingContactsWithin(dto, 365, now)).toEqual(core.upcomingContactsWithin(a, 365, now));
-    expect(api.separationSeries(a.bodyData, b.bodyData, now, endMs, 50))
+    expect(api.partnerSeparationSeries(dto, b.bodyData.name, now, endMs, 50))
       .toEqual(core.separationSeries(a.bodyData, b.bodyData, now, endMs, 50));
   });
 

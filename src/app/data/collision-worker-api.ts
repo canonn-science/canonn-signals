@@ -2,7 +2,6 @@ import { OrbitalRelationsCore } from './orbital-relations.core';
 import type { CollisionStatus, SimultaneousCollision, CollisionWindow, SeparationSample, RingCollisionStatus } from './orbital-relations.core';
 import { rehydrateSystemTree, findBodyByPath } from './collision-request';
 import type { SystemTreeDto } from './collision-request';
-import type { CanonnBiostatsBody } from '../home/home.component';
 
 /**
  * The collision engine's heavy methods as exposed over Comlink. Every argument is
@@ -16,7 +15,7 @@ export interface CollisionWorkerApi {
   detectCollisionStatuses(dto: SystemTreeDto, now: number): CollisionStatus[];
   simultaneousCollisionsWithin(dto: SystemTreeDto, horizonDays: number, now: number): SimultaneousCollision[];
   upcomingContactsWithin(dto: SystemTreeDto, horizonDays: number, now: number): CollisionWindow[];
-  separationSeries(a: CanonnBiostatsBody, b: CanonnBiostatsBody, startMs: number, endMs: number, samples: number): SeparationSample[];
+  partnerSeparationSeries(dto: SystemTreeDto, partnerName: string, startMs: number, endMs: number, samples: number): SeparationSample[];
   detectRingCollisionStatus(dto: SystemTreeDto, now: number): RingCollisionStatus;
   detectRingCollisionStatuses(dto: SystemTreeDto, now: number): RingCollisionStatus[];
   /** `partnerPath` is re-resolved against the rehydrated tree — see {@link findBodyByPath}. */
@@ -56,8 +55,8 @@ export function createCollisionApi(core: OrbitalRelationsCore = new OrbitalRelat
       core.simultaneousCollisionsWithin(rehydrateSystemTree(dto), horizonDays, now),
     upcomingContactsWithin: (dto, horizonDays, now) =>
       core.upcomingContactsWithin(rehydrateSystemTree(dto), horizonDays, now),
-    separationSeries: (a, b, startMs, endMs, samples) =>
-      core.separationSeries(a, b, startMs, endMs, samples),
+    partnerSeparationSeries: (dto, partnerName, startMs, endMs, samples) =>
+      core.partnerSeparationSeries(rehydrateSystemTree(dto), partnerName, startMs, endMs, samples),
     detectRingCollisionStatus: (dto, now) =>
       core.detectRingCollisionStatus(rehydrateSystemTree(dto), now),
     detectRingCollisionStatuses: (dto, now) =>

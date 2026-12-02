@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import * as Comlink from 'comlink';
-import type { SystemBody, CanonnBiostatsBody } from '../home/home.component';
+import type { SystemBody } from '../home/home.component';
 import { OrbitalRelationsCore } from './orbital-relations.core';
 import type { CollisionStatus, SimultaneousCollision, CollisionWindow, SeparationSample, RingCollisionStatus } from './orbital-relations.core';
 import { bodyPathFromRoot, serializeSystemTree } from './collision-request';
@@ -248,14 +248,16 @@ export class OrbitalWorkerService {
     );
   }
 
-  /** Off-thread {@link OrbitalRelationsCore.separationSeries} (takes flat bodyData — no rehydrate). */
-  async separationSeries(a: CanonnBiostatsBody, b: CanonnBiostatsBody, startMs: number, endMs: number, samples: number): Promise<SeparationSample[]> {
+  /** Off-thread {@link OrbitalRelationsCore.partnerSeparationSeries}. */
+  async partnerSeparationSeries(body: SystemBody, partnerName: string, startMs: number, endMs: number, samples: number): Promise<SeparationSample[]> {
     const proxy = this.getProxy();
     const workerFailure = this.workerFailure;
-    if (!proxy || this.workerUnavailable) { return this.inline.separationSeries(a, b, startMs, endMs, samples); }
+    const dto = proxy && body.parent ? serializeSystemTree(body) : null;
+    const inline = () => this.inline.partnerSeparationSeries(body, partnerName, startMs, endMs, samples);
+    if (!proxy || this.workerUnavailable || !dto) { return inline(); }
     return this.runWithFallback(
-      () => proxy.separationSeries(a, b, startMs, endMs, samples),
-      () => this.inline.separationSeries(a, b, startMs, endMs, samples),
+      () => proxy.partnerSeparationSeries(dto, partnerName, startMs, endMs, samples),
+      inline,
       workerFailure,
     );
   }

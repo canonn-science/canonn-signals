@@ -112,10 +112,10 @@ describe('OrbitalWorkerService', () => {
       expect(result).toEqual(core.upcomingContactsWithin(a, 365, now));
     });
 
-    it('resolves separationSeries (flat bodyData, no tree) identically to the core', async () => {
+    it('resolves partnerSeparationSeries identically to the core', async () => {
       const [a, b] = collidingPair();
       const endMs = now + 200 * 24 * 60 * 60 * 1000;
-      const result = await service.separationSeries(a.bodyData, b.bodyData, now, endMs, 50);
+      const result = await service.partnerSeparationSeries(a, b.bodyData.name, now, endMs, 50);
       expect(result.length).toBe(50);
       expect(result).toEqual(core.separationSeries(a.bodyData, b.bodyData, now, endMs, 50));
     });
@@ -181,7 +181,7 @@ describe('OrbitalWorkerService', () => {
         ]),
         simultaneousCollisionsWithin: vi.fn().mockResolvedValue([]),
         upcomingContactsWithin: vi.fn().mockResolvedValue([]),
-        separationSeries: vi.fn().mockResolvedValue([]),
+        partnerSeparationSeries: vi.fn().mockResolvedValue([]),
         detectRingCollisionStatus: vi.fn().mockResolvedValue({
           isCandidate: true, self: { name: 'Self', kind: 'ring', path: [0] }, partner: { name: 'From Worker', kind: 'ring', path: [1] },
           combinedRadiiKm: 1, combinedRadiiMinKm: 0, synodicPeriodDays: 1, nextCollision: null, upcomingCollisions: [],
@@ -248,10 +248,10 @@ describe('OrbitalWorkerService', () => {
 
       await svc.simultaneousCollisionsWithin(a, 180, now);
       await svc.upcomingContactsWithin(a, 180, now);
-      await svc.separationSeries(a.bodyData, b.bodyData, now, now + 1000, 10);
+      await svc.partnerSeparationSeries(a, b.bodyData.name, now, now + 1000, 10);
       expect(proxy.simultaneousCollisionsWithin).toHaveBeenCalledOnce();
       expect(proxy.upcomingContactsWithin).toHaveBeenCalledOnce();
-      expect(proxy.separationSeries).toHaveBeenCalledOnce();
+      expect(proxy.partnerSeparationSeries).toHaveBeenCalledOnce();
 
       const { ring1, ring2 } = ringCollidingPair();
       const ringStatus = await svc.detectRingCollisionStatus(ring1, now);

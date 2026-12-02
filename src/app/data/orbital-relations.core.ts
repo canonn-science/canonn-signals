@@ -221,6 +221,8 @@ type CollisionPartnerDescriptor =
     /** Sum of the component orbits' maximum speeds (km/ms), bounding separation changes. */
     maxRelativeSpeed: number;
     contactKm: number;
+    /** Set when a binary is involved — see `binaryEncounterPeriodDays`. */
+    encounterPeriodDays?: number;
   };
 
 /**
@@ -953,6 +955,19 @@ export class OrbitalRelationsCore {
   }
 
   /**
+   * {@link separationSeries} for one of `body`'s collision partners, by name. A nested partner
+   * orbits in a different frame from `body`, so its curve must come from the same composite
+   * positions the contact search uses, not from the two bodies' own orbits. Returns [] when
+   * `partnerName` isn't a partner of `body` or the pair can't be placed in time.
+   */
+  partnerSeparationSeries(body: SystemBody, partnerName: string, startMs: number, endMs: number, samples: number): SeparationSample[] {
+    const p = this.allCollisionPartners(body).find(c => c.partner.bodyData.name === partnerName);
+    if (!p) { return []; }
+    if (p.kind === 'simple') { return this.separationSeries(body.bodyData, p.partner.bodyData, startMs, endMs, samples); }
+    return this.sampleSeparation(this.separationFunctionFromPositions(p.posA, p.posB), startMs, endMs, samples);
+  }
+
+  /**
    * Finds the time of minimum separation between two bodies within
    * [centerMs − halfWindowMs, centerMs + halfWindowMs] using iterative zoom: 40 samples
    * per pass, window halved and recentred on the running best each pass, until the
@@ -1363,7 +1378,7 @@ export class OrbitalRelationsCore {
 
     const partners: CollisionPartnerDescriptor[] = [];
     for (const sibling of body.parent.subBodies) {
-      if (sibling === body) { continue; }
+      if (sibling === body || sibling.bodyData.type === BODY_TYPE.Barycentre) { continue; }
       const sd = sibling.bodyData;
       const sRange = this.orbitalRadialRange(sd);
       if (!sd.orbitalPeriod || !sRange) { continue; }
@@ -1387,6 +1402,42 @@ export class OrbitalRelationsCore {
   }
 
   /**
+   * How far (km) matter belonging to `node` extends from the point that follows `node`'s orbit:
+   * its radius for a real body; for a barycentre, the furthest any member gets from it (that
+   * member's apoapsis plus its own reach). A binary's members can therefore touch something
+   * whose orbit never comes near the barycentre's own path.
+   */
+  private reachKm(node: SystemBody): number {
+    if (node.bodyData.type !== BODY_TYPE.Barycentre) { return node.bodyData.radius ?? 0; }
+    let reach = 0;
+    for (const member of node.subBodies) {
+      const range = this.orbitalRadialRangeKm(member.bodyData);
+      if (range) { reach = Math.max(reach, range.apo + this.reachKm(member)); }
+    }
+    return reach;
+  }
+
+  /**
+   * The synodic period (days) between the two orbits that carry a nested pair, when either is a
+   * binary's barycentre: the members swing around it quickly, but they can only meet the other
+   * side while the two carrying orbits are passing each other. Undefined for any other pair.
+   */
+  private binaryEncounterPeriodDays(a: SystemBody, b: SystemBody): number | undefined {
+    if (a.bodyData.type !== BODY_TYPE.Barycentre && b.bodyData.type !== BODY_TYPE.Barycentre) { return undefined; }
+    const pa = a.bodyData.orbitalPeriod, pb = b.bodyData.orbitalPeriod;
+    return pa && pb && pa !== pb ? 1 / Math.abs(1 / pa - 1 / pb) : undefined;
+  }
+
+  /** Every collision partner of `body`, direct and nested. A barycentre itself can't collide. */
+  private allCollisionPartners(body: SystemBody): CollisionPartnerDescriptor[] {
+    if (body.bodyData.type === BODY_TYPE.Barycentre) { return []; }
+    return [
+      ...this.collisionPartners(body), ...this.nestedCollisionPartners(body),
+      ...this.cousinCollisionPartners(body), ...this.nieceNephewCollisionPartners(body),
+    ];
+  }
+
+  /**
    * True when `a` and `b` — always direct siblings under a shared parent, in every caller —
    * themselves have a genuine orbit-curve proximity: the same radial-range pre-filter then exact
    * 3D {@link minOrbitDistanceKm} check {@link collisionPartners} itself uses, *without*
@@ -1406,7 +1457,7 @@ export class OrbitalRelationsCore {
    */
   private siblingsInReach(a: SystemBody, b: SystemBody): boolean {
     const ad = a.bodyData, bd = b.bodyData;
-    const contactKm = (ad.radius ?? 0) + (bd.radius ?? 0);
+    const contactKm = this.reachKm(a) + this.reachKm(b);
     if (!(contactKm > 0)) { return false; }
     const rangeA = this.orbitalRadialRange(ad);
     const rangeB = this.orbitalRadialRange(bd);
@@ -1487,6 +1538,7 @@ export class OrbitalRelationsCore {
         posA: nested.posA, posB: nested.posB,
         fastPeriodDays: nested.fastPeriodDays, slowPeriodDays: nested.slowPeriodDays,
         maxRelativeSpeed: nested.maxRelativeSpeed,
+        encounterPeriodDays: this.binaryEncounterPeriodDays(parent, aunt),
       });
     }
     return partners;
@@ -1513,7 +1565,7 @@ export class OrbitalRelationsCore {
     const partners: CollisionPartnerDescriptor[] = [];
     for (const aunt of grandparent.subBodies) {
       if (aunt === parent) { continue; }
-      if (aunt.bodyData.type === BODY_TYPE.Ring || aunt.bodyData.type === BODY_TYPE.Barycentre) { continue; }
+      if (aunt.bodyData.type === BODY_TYPE.Ring) { continue; }
       // Only worth searching this aunt's children as cousins when body's own parent and this
       // aunt are themselves a plausible pair — see siblingsInReach.
       if (!this.siblingsInReach(parent, aunt) && !this.ringsCollide(parent, aunt)) { continue; }
@@ -1541,7 +1593,10 @@ export class OrbitalRelationsCore {
         const maxRelativeSpeed = this.maximumOrbitalSpeed(body.bodyData)
           + this.maximumOrbitalSpeed(body.parent.bodyData)
           + this.maximumOrbitalSpeed(cousin.bodyData) + this.maximumOrbitalSpeed(aunt.bodyData);
-        partners.push({ kind: 'nested', partner: cousin, contactKm, posA, posB, fastPeriodDays, slowPeriodDays, maxRelativeSpeed });
+        partners.push({
+          kind: 'nested', partner: cousin, contactKm, posA, posB, fastPeriodDays, slowPeriodDays, maxRelativeSpeed,
+          encounterPeriodDays: this.binaryEncounterPeriodDays(parent, aunt),
+        });
       }
     }
     return partners;
@@ -1565,7 +1620,7 @@ export class OrbitalRelationsCore {
     const partners: CollisionPartnerDescriptor[] = [];
     for (const sibling of body.parent.subBodies) {
       if (sibling === body) { continue; }
-      if (sibling.bodyData.type === BODY_TYPE.Ring || sibling.bodyData.type === BODY_TYPE.Barycentre) { continue; }
+      if (sibling.bodyData.type === BODY_TYPE.Ring) { continue; }
       // Only worth searching this sibling's children as nieces/nephews when body and this
       // sibling are themselves a plausible pair — see siblingsInReach.
       if (!this.siblingsInReach(body, sibling) && !this.ringsCollide(body, sibling)) { continue; }
@@ -1588,6 +1643,7 @@ export class OrbitalRelationsCore {
           posA: nested.posA, posB: nested.posB,
           fastPeriodDays: nested.fastPeriodDays, slowPeriodDays: nested.slowPeriodDays,
           maxRelativeSpeed: nested.maxRelativeSpeed,
+          encounterPeriodDays: this.binaryEncounterPeriodDays(sibling, body),
         });
       }
     }
@@ -1610,10 +1666,7 @@ export class OrbitalRelationsCore {
    * partners or lacks the phase data to time them.
    */
   upcomingContactsWithin(body: SystemBody, horizonDays: number, now: number = Date.now()): CollisionWindow[] {
-    const partners = [
-      ...this.collisionPartners(body), ...this.nestedCollisionPartners(body),
-      ...this.cousinCollisionPartners(body), ...this.nieceNephewCollisionPartners(body),
-    ];
+    const partners = this.allCollisionPartners(body);
     return this.contactWindowsWithin(partners, body.bodyData, horizonDays * MS_PER_DAY, now)
       .sort((a, b) => a.start.getTime() - b.start.getTime());
   }
@@ -1648,10 +1701,7 @@ export class OrbitalRelationsCore {
    * found. Empty when the body has fewer than two crossing partners.
    */
   simultaneousCollisionsWithin(body: SystemBody, horizonDays: number, now: number = Date.now()): SimultaneousCollision[] {
-    const partners = [
-      ...this.collisionPartners(body), ...this.nestedCollisionPartners(body),
-      ...this.cousinCollisionPartners(body), ...this.nieceNephewCollisionPartners(body),
-    ];
+    const partners = this.allCollisionPartners(body);
     if (partners.length < 2) { return []; }
     return this.groupSimultaneous(this.contactWindowsWithin(partners, body.bodyData, horizonDays * MS_PER_DAY, now), now);
   }
@@ -1752,11 +1802,8 @@ export class OrbitalRelationsCore {
     const range = this.orbitalRadialRange(bd);
     if (!body.parent || !bd.orbitalPeriod || !range) { return none; }
 
-    const directPartners = this.collisionPartners(body);
-    const nestedPartners = this.nestedCollisionPartners(body);
-    const cousinPartners = this.cousinCollisionPartners(body);
-    const nieceNephewPartners = this.nieceNephewCollisionPartners(body);
-    const partners: CollisionPartnerDescriptor[] = [...directPartners, ...nestedPartners, ...cousinPartners, ...nieceNephewPartners];
+    const partners = this.allCollisionPartners(body);
+    const directPartners = partners.filter(p => p.kind === 'simple');
     if (partners.length === 0) { return none; }
 
     // Compute each partner's upcoming contact windows, then merge them into one chronological
@@ -1811,7 +1858,7 @@ export class OrbitalRelationsCore {
     while (changed) {
       changed = false;
       for (const sibling of body.parent.subBodies) {
-        if (groupMembers.has(sibling.bodyData.name)) { continue; }
+        if (groupMembers.has(sibling.bodyData.name) || sibling.bodyData.type === BODY_TYPE.Barycentre) { continue; }
         const sd = sibling.bodyData;
         const sRange = this.orbitalRadialRange(sd);
         if (!sd.orbitalPeriod || !sRange) { continue; }
@@ -1840,7 +1887,8 @@ export class OrbitalRelationsCore {
       partnerName: primary.partner.bodyData.name,
       // A nested pair's true recurrence is quasi-periodic (see nestedContactWindows); its faster
       // component period is the closest single-number stand-in, same as the ring engine's own.
-      synodicPeriodDays: primary.kind === 'simple' ? primary.synodic : primary.fastPeriodDays,
+      // Against a binary, encounters cluster at the carrying orbits' synodic period instead.
+      synodicPeriodDays: primary.kind === 'simple' ? primary.synodic : primary.encounterPeriodDays ?? primary.fastPeriodDays,
       nextCollision: upcoming[0] ?? null,
       upcomingCollisions: upcoming,
       combinedRadiiKm: primary.contactKm,

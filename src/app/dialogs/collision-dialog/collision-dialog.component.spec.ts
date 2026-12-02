@@ -185,6 +185,22 @@ describe('CollisionDialogComponent', () => {
     expect(desc).toContain('pass each other every 3.0 years');      // multi-year synodic phrasing
   });
 
+  it('does not compare periods across a binary, which orbit different centres', () => {
+    const giant: CollisionBodyInfo = {
+      subType: 'Gas giant', atmosphereType: null, orbitalPeriodDays: 9.84, moonCount: 0, hasRings: false,
+    };
+    const desc = setup({
+      bodyName: 'Test 2 g', partnerName: 'Test 2 i', synodicPeriodDays: 355, combinedRadiiKm: 1000,
+      upcomingCollisions: [], bodyInfo: giant, partnerInfo: { ...giant, orbitalPeriodDays: 2.18, binaryCentre: 'Test Barycentre' },
+      systemPopulation: 0, systemName: 'Test', simultaneousPartners: [],
+      nextCollision: { start: new Date(), end: new Date(), days: 1, minSeparationKm: 100 },
+    }).componentInstance.description;
+
+    expect(desc).toContain('2 g 9.84 days and 2 i 2.18 days (around its binary barycentre)');
+    expect(desc).not.toContain('differ by');
+    expect(desc).toContain('The two orbits carrying these bodies pass each other every 355 days');
+  });
+
   it('labels overlap severity across the threshold bands', () => {
     const make = (minSeparationKm: number) => { TestBed.resetTestingModule(); return setup({
       bodyName: 'A', partnerName: 'B', synodicPeriodDays: 10, combinedRadiiKm: 1000,

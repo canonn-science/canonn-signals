@@ -92,10 +92,9 @@ const COLLISION_DIAGRAM_SYNODIC_PERIODS = 10;
  * normally just days to weeks, but two orbits locked near a 1:1 resonance (near-identical periods,
  * as with a real crossing-orbit sibling pair) have a synodic period of hundreds of days, ballooning
  * ten periods into years — which both renders a mostly-empty diagram and forces the underlying
- * nested-pair search to cover that whole span, measured at 11-12s for one such real pair. The
- * actual next collision (found independently by `detectCollisionStatus`'s own marching search, not
- * bounded by this cap) still lands inside this window regardless — the cap only limits how much
- * *surrounding* context is drawn.
+ * nested-pair search to cover that whole span, measured at 11-12s for one such real pair. A next
+ * collision beyond the cap stretches the window just far enough to show it, so the cap only limits
+ * how much *surrounding* context is drawn.
  */
 const COLLISION_DIAGRAM_MAX_SPAN_DAYS = SIMULTANEOUS_COLLISION_HORIZON_DAYS;
 /**
@@ -1652,7 +1651,11 @@ export class SystemBodyComponent implements OnChanges {
     // to scale to.
     const synMs = (status.synodicPeriodDays ?? 0) * MS_PER_DAY;
     if (!(synMs > 0)) { return null; }
-    const spanMs = Math.min(synMs * COLLISION_DIAGRAM_SYNODIC_PERIODS, COLLISION_DIAGRAM_MAX_SPAN_DAYS * MS_PER_DAY);
+    const cappedMs = Math.min(synMs * COLLISION_DIAGRAM_SYNODIC_PERIODS, COLLISION_DIAGRAM_MAX_SPAN_DAYS * MS_PER_DAY);
+    // A binary encounter can be most of a year away: keep the next collision on the chart, with a
+    // 5% margin so its marker isn't on the edge.
+    const nextEndMs = status.nextCollision?.end.getTime() ?? now;
+    const spanMs = Math.max(cappedMs, (nextEndMs - now) * 1.05);
     const endMs = now + spanMs;
 
     // Every contact inside the window — uncapped — grouped by the partner each is with, so dips
@@ -1672,7 +1675,7 @@ export class SystemBodyComponent implements OnChanges {
     const built = await Promise.all([...partnerNames].map(async name => {
       const sibling = siblings.find(s => s.bodyData.name === name);
       if (!sibling) { return null; }
-      const samplesArr = await this.orbitalWorker.separationSeries(body.bodyData, sibling.bodyData, now, endMs, COLLISION_DIAGRAM_SAMPLES);
+      const samplesArr = await this.orbitalWorker.partnerSeparationSeries(body, name, now, endMs, COLLISION_DIAGRAM_SAMPLES);
       if (samplesArr.length === 0) { return null; }
       // Every contact window already carries this pair's contact threshold (combinedRadiiKm), so
       // prefer it; fall back to the status-level value, then the bare radius sum, only if absent.
@@ -1713,6 +1716,7 @@ export class SystemBodyComponent implements OnChanges {
       orbitalPeriodDays: bd.orbitalPeriod ?? 0,
       moonCount: body.subBodies.length,
       hasRings: !!(bd.rings?.length),
+      binaryCentre: body.parent?.bodyData.type === BODY_TYPE.Barycentre ? body.parent.bodyData.name : null,
     };
   }
 
