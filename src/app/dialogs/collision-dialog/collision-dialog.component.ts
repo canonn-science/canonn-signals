@@ -17,6 +17,8 @@ export interface CollisionBodyInfo {
   orbitalPeriodDays: number;
   moonCount: number;
   hasRings: boolean;
+  /** Name of the barycentre this body orbits, when it is a member of a binary. */
+  binaryCentre?: string | null;
 }
 
 /** Data passed to the collision dialog when it is opened from a body's "Collision" badge. */
@@ -359,7 +361,14 @@ export class CollisionDialogComponent {
 
     // Orbital periods. For a pair, quantify how close they are; for more, just list them.
     const withPeriods = involved.filter(b => b.info?.orbitalPeriodDays);
-    if (withPeriods.length === 2) {
+    // A binary member's period is about its barycentre, so it can't be compared with the period of
+    // a body outside that binary.
+    const acrossBinary = new Set(involved.map(b => b.info?.binaryCentre ?? null)).size > 1;
+    if (acrossBinary && withPeriods.length > 1) {
+      const periodStrs = withPeriods.map(b => `${b.short} ${b.info!.orbitalPeriodDays.toFixed(2)} days` +
+        (b.info!.binaryCentre ? ' (around its binary barycentre)' : ''));
+      parts.push(`Orbital periods: ${this.joinNames(periodStrs, 'and')}.`);
+    } else if (withPeriods.length === 2) {
       const pA = withPeriods[0].info!.orbitalPeriodDays, pB = withPeriods[1].info!.orbitalPeriodDays;
       const diffMin = Math.abs(pA - pB) * 24 * 60;
       const diffPct = (Math.abs(pA - pB) / Math.min(pA, pB)) * 100;
@@ -386,7 +395,9 @@ export class CollisionDialogComponent {
       const synodicStr = years >= 1
         ? `every ${years.toFixed(1)} years`
         : `every ${d.synodicPeriodDays.toFixed(0)} days`;
-      parts.push(`The bodies pass each other ${synodicStr}, but only collide when the alignment falls on their mutual orbital node.`);
+      parts.push(acrossBinary
+        ? `The two orbits carrying these bodies pass each other ${synodicStr}, but contact also depends on where each binary member is in its own orbit at that moment.`
+        : `The bodies pass each other ${synodicStr}, but only collide when the alignment falls on their mutual orbital node.`);
     }
 
     // Collision frequency from the upcoming list. Scale the span unit so short-synodic moon

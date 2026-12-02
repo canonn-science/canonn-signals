@@ -28,7 +28,7 @@ describe('SystemBodyComponent (extended coverage)', () => {
     detectCollisionStatus: ReturnType<typeof vi.fn>;
     simultaneousCollisionsWithin: ReturnType<typeof vi.fn>;
     upcomingContactsWithin: ReturnType<typeof vi.fn>;
-    separationSeries: ReturnType<typeof vi.fn>;
+    partnerSeparationSeries: ReturnType<typeof vi.fn>;
     detectRingCollisionStatus: ReturnType<typeof vi.fn>;
     ringContactsWithin: ReturnType<typeof vi.fn>;
     ringSeparationSeries: ReturnType<typeof vi.fn>;
@@ -50,7 +50,7 @@ describe('SystemBodyComponent (extended coverage)', () => {
       }),
       simultaneousCollisionsWithin: vi.fn().mockResolvedValue([]),
       upcomingContactsWithin: vi.fn().mockResolvedValue([]),
-      separationSeries: vi.fn().mockResolvedValue([]),
+      partnerSeparationSeries: vi.fn().mockResolvedValue([]),
       detectRingCollisionStatus: vi.fn().mockResolvedValue({
         isCandidate: false, self: null, partner: null,
         combinedRadiiKm: null, combinedRadiiMinKm: null, synodicPeriodDays: null, nextCollision: null, upcomingCollisions: [],
@@ -1433,7 +1433,7 @@ describe('SystemBodyComponent (extended coverage)', () => {
           days: 12, minSeparationKm: 1000,
         },
       });
-      orbitalWorkerStub.separationSeries.mockResolvedValue([{ tMs: 0, sepKm: 1000 }]);
+      orbitalWorkerStub.partnerSeparationSeries.mockResolvedValue([{ tMs: 0, sepKm: 1000 }]);
 
       await component.showCollisionDialog();
 
@@ -1441,7 +1441,7 @@ describe('SystemBodyComponent (extended coverage)', () => {
       const [, horizonDaysArg] = orbitalWorkerStub.upcomingContactsWithin.mock.calls[0];
       expect(horizonDaysArg).toBeLessThanOrEqual(180);
       expect(horizonDaysArg).toBeGreaterThan(0);
-      const [, , , endMsArg] = orbitalWorkerStub.separationSeries.mock.calls[0];
+      const [, , , endMsArg] = orbitalWorkerStub.partnerSeparationSeries.mock.calls[0];
       const appService = TestBed.inject(AppService) as any;
       const now = appService.nowOverride() ?? Date.now();
       expect(endMsArg - now).toBeLessThanOrEqual(180 * MS_PER_DAY + 1);
@@ -1465,7 +1465,7 @@ describe('SystemBodyComponent (extended coverage)', () => {
       const moon1a = makeBody({ name: '1 a' }, body1);
       body1.subBodies = [moon1a];
 
-      orbitalWorkerStub.separationSeries.mockResolvedValue([{ tMs: 0, sepKm: 1000 }]);
+      orbitalWorkerStub.partnerSeparationSeries.mockResolvedValue([{ tMs: 0, sepKm: 1000 }]);
       render(moon1a);
       component.collisionStatus.set({
         isCandidate: true, partnerName: '2', synodicPeriodDays: 8, combinedRadiiKm: 5000,
@@ -1498,7 +1498,7 @@ describe('SystemBodyComponent (extended coverage)', () => {
       const moon2b = makeBody({ name: '2 b' }, body2);
       body2.subBodies = [moon2b];
 
-      orbitalWorkerStub.separationSeries.mockResolvedValue([{ tMs: 0, sepKm: 1000 }]);
+      orbitalWorkerStub.partnerSeparationSeries.mockResolvedValue([{ tMs: 0, sepKm: 1000 }]);
       render(moon1a);
       component.collisionStatus.set({
         isCandidate: true, partnerName: '2 b', synodicPeriodDays: 8, combinedRadiiKm: 5000,
@@ -1532,7 +1532,7 @@ describe('SystemBodyComponent (extended coverage)', () => {
       const moon1a = makeBody({ name: '1 a' }, body1);
       body1.subBodies = [moon1a];
 
-      orbitalWorkerStub.separationSeries.mockResolvedValue([{ tMs: 0, sepKm: 1000 }]);
+      orbitalWorkerStub.partnerSeparationSeries.mockResolvedValue([{ tMs: 0, sepKm: 1000 }]);
       render(body2);
       component.collisionStatus.set({
         isCandidate: true, partnerName: '1 a', synodicPeriodDays: 8, combinedRadiiKm: 5000,
