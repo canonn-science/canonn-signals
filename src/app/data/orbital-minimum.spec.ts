@@ -36,9 +36,9 @@ describe('sampled collision minimum refinement', () => {
   });
 });
 
-/** The coarse scan's global cap can widen a bracket across many fast orbits. */
+/** The global sample cap shortens the span searched; it never widens the sample spacing. */
 describe('nested collision search resolution', () => {
-  it.each([false, true])('uses wide refinement only when the sample cap widens the bracket (capped=%s)', capped => {
+  it.each([1, 100])('refines at full resolution whatever the slow period (%s days)', slowDays => {
     const core = new OrbitalRelationsCore() as unknown as {
       sampledMinimum(sep: (t: number) => number, center: number, half: number): { t: number; sepKm: number };
       zoomToMinimum(sep: (t: number) => number, center: number, half: number): { t: number; sepKm: number };
@@ -55,11 +55,11 @@ describe('nested collision search resolution', () => {
     // A smooth separation with a minimum inside the next day and a finite contact.
     const position = (t: number) => ({ x: 100 + 10 * Math.cos(2 * Math.PI * t / day), y: 0, z: 0 });
     const windows = core.nestedContactWindows(
-      position, () => ({ x: 0, y: 0, z: 0 }), 1, capped ? 100 : 1,
+      position, () => ({ x: 0, y: 0, z: 0 }), 1, slowDays,
       91, 0, 0, 1, Infinity, 'partner',
     );
     expect(windows).toHaveLength(1);
-    expect(sampled.mock.calls.length > 0).toBe(!capped);
-    expect(wide.mock.calls.length > 0).toBe(capped);
+    expect(sampled).toHaveBeenCalled();
+    expect(wide).not.toHaveBeenCalled();
   });
 });

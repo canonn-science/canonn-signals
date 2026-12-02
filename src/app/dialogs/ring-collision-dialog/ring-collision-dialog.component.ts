@@ -35,6 +35,8 @@ export interface RingCollisionDialogData {
    * hidden) — the dialog is only ever opened for a pair with an already-detected contact window.
    */
   separationDiagram?: SynodicDiagramInput | null;
+  /** Days ahead binary-member pairs were searched; null or absent when none are involved. */
+  searchedDays?: number | null;
 }
 
 /**

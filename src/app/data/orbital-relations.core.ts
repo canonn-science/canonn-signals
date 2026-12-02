@@ -87,6 +87,11 @@ export interface CollisionWindow {
 
 /** Result of collision-candidate analysis for a body relative to a crossing-orbit sibling. */
 export interface CollisionStatus {
+  /**
+   * Days ahead that binary-member partners were searched (the shortest such reach), or null when
+   * every partner is searched in a shared frame.
+   */
+  searchedDays: number | null;
   /** True when this body shares its parent with a sibling on a crossing, near-coplanar orbit. */
   isCandidate: boolean;
   /**
@@ -147,6 +152,8 @@ export interface RingCollisionExtent {
  * unconfirmed guess.
  */
 export interface RingCollisionStatus {
+  /** Days ahead that a binary-member pair was searched, or null for a shared-frame pair. */
+  searchedDays: number | null;
   /** True when a genuine, timed collision was found with another body's rings. */
   isCandidate: boolean;
   /** This object, when {@link isCandidate}; null otherwise. */
@@ -270,7 +277,7 @@ const ORBIT_REFINE_ITERATIONS = 10;
 /** Upper bound on conjunctions examined before giving up on finding a collision date. */
 const MAX_CONJUNCTIONS_SCANNED = 300;
 /**
- * Hard cap on how many conjunctions a single {@link OrbitalRelationsCore.nextContacts} or
+ * Hard cap on how many fruitless conjunctions (ones yielding no window) a single {@link OrbitalRelationsCore.nextContacts} or
  * {@link OrbitalRelationsCore.nestedContactWindows} search may spend on {@link contactCrossing}'s
  * genuinely bounded but nontrivial edge search (see {@link appendMinimumWindows}'
  * `didExpensiveWork`), on top of (not instead of) {@link MAX_CONJUNCTIONS_SCANNED}'s cap on
@@ -305,7 +312,10 @@ const RING_THICKNESS_KM = 15;
  * it doesn't need to resolve the contact window itself, only land within it.
  */
 const NESTED_SAMPLES_PER_FAST_PERIOD = 300;
-/** Hard cap on total coarse samples for a nested pair's scan, guarding against a pathologically short fast period paired with a long horizon. */
+/**
+ * Hard cap on total coarse samples for a nested pair's scan. It limits how far ahead the scan
+ * looks (see {@link OrbitalRelationsCore.nestedSearchSpanMs}); the sample spacing is never widened.
+ */
 const MAX_NESTED_SAMPLES = 1_000_000;
 
 /** Angular tolerance (degrees) for matching a Lagrange geometry. */
@@ -1026,7 +1036,7 @@ export class OrbitalRelationsCore {
     const stepMs = (30 / 86400) * MS_PER_DAY; // 30-second probes for window bisection
     const maxSpanMs = synodicMs / 2;           // bisection walk bound: half a synodic period
     const results: CollisionWindow[] = [];
-    let expensiveAttempts = 0;
+    let fruitlessAttempts = 0;
 
     for (let k = 0; k < MAX_CONJUNCTIONS_SCANNED && results.length < count; k++) {
       const candidateMs = t0 + k * synodicMs;
@@ -1034,10 +1044,12 @@ export class OrbitalRelationsCore {
       // further). Used by the simultaneity scan to bound work to the next N days.
       if (candidateMs - now > horizonMs) { break; }
       const min = minimum(candidateMs);
+      const found = results.length;
       const { didExpensiveWork } = this.appendMinimumWindows(sep, min.t, min.sepKm, contactKm, minContactKm, stepMs, maxSpanMs, now, count, b.name, results);
       // See MAX_EXPENSIVE_CONTACT_ATTEMPTS: caps a pair whose every conjunction pays the full
       // edge-search cost without ever resolving a window from running all 300 attempts anyway.
-      if (didExpensiveWork && ++expensiveAttempts >= MAX_EXPENSIVE_CONTACT_ATTEMPTS) { break; }
+      if (didExpensiveWork && results.length === found
+        && ++fruitlessAttempts >= MAX_EXPENSIVE_CONTACT_ATTEMPTS) { break; }
     }
     return results;
   }
@@ -1236,8 +1248,7 @@ export class OrbitalRelationsCore {
    * {@link appendMinimumWindows} exactly as {@link nextContacts} does per synodic conjunction.
    *
    * The scan runs from one fast period before `now` (to catch a contact already in progress) out
-   * to `horizonMs` — or, when unbounded, out to {@link MAX_CONJUNCTIONS_SCANNED} cycles of the
-   * *slower* component period, mirroring how the synodic marcher bounds an unbounded horizon.
+   * to `horizonMs`, but never beyond {@link nestedSearchSpanMs}.
    */
   private nestedContactWindows(
     posA: (tMs: number) => Vec3, posB: (tMs: number) => Vec3,
@@ -1250,6 +1261,18 @@ export class OrbitalRelationsCore {
       [{ contactKm, minContactKm, partnerName }], now, count, horizonMs, maxRelativeSpeed)[0];
   }
 
+  /**
+   * How far ahead a nested pair is searched: {@link MAX_CONJUNCTIONS_SCANNED} cycles of the
+   * slowest period, cut short where that would need more than {@link MAX_NESTED_SAMPLES} samples
+   * at full resolution.
+   */
+  private nestedSearchSpanMs(fastPeriodDays: number, slowPeriodDays: number): number {
+    return Math.min(
+      MAX_CONJUNCTIONS_SCANNED * slowPeriodDays,
+      MAX_NESTED_SAMPLES / NESTED_SAMPLES_PER_FAST_PERIOD * fastPeriodDays,
+    ) * MS_PER_DAY;
+  }
+
   /** One motion scan for multiple rings of the same host, without retaining a sample history. */
   private nestedContactWindowsForBands(
     posA: (tMs: number) => Vec3, posB: (tMs: number) => Vec3,
@@ -1257,7 +1280,7 @@ export class OrbitalRelationsCore {
     now: number, count: number, horizonMs: number, maxRelativeSpeed: number,
   ): CollisionWindow[][] {
     const states = bands.map(band => ({
-      ...band, results: [] as CollisionWindow[], suppressed: false, expensiveAttempts: 0,
+      ...band, results: [] as CollisionWindow[], suppressed: false, fruitlessAttempts: 0,
     }));
     const results = states.map(state => state.results);
     const fastMs = fastPeriodDays * MS_PER_DAY;
@@ -1265,11 +1288,9 @@ export class OrbitalRelationsCore {
     if (!(fastMs > 0) || !(slowMs > 0)) { return results; }
 
     const sep = this.separationFunctionFromPositions(posA, posB);
-    const effectiveHorizonMs = Number.isFinite(horizonMs) ? horizonMs : MAX_CONJUNCTIONS_SCANNED * slowMs;
     const scanStart = now - fastMs;
-    const scanEnd = now + effectiveHorizonMs;
-    const rawStepMs = fastMs / NESTED_SAMPLES_PER_FAST_PERIOD;
-    const stepMs = Math.max(rawStepMs, (scanEnd - scanStart) / MAX_NESTED_SAMPLES);
+    const scanEnd = now + Math.min(horizonMs, this.nestedSearchSpanMs(fastPeriodDays, slowPeriodDays));
+    const stepMs = fastMs / NESTED_SAMPLES_PER_FAST_PERIOD;
 
     const edgeStepMs = (30 / 86400) * MS_PER_DAY; // 30-second probes for window bisection
     const maxSpanMs = fastMs;                      // bisection walk bound: one fast period
@@ -1288,7 +1309,7 @@ export class OrbitalRelationsCore {
     let prevPrev = sep(scanStart);
     let prev = sep(scanStart + stepMs);
     const active = (state: typeof states[number]): boolean =>
-      state.results.length < count && state.expensiveAttempts < MAX_EXPENSIVE_CONTACT_ATTEMPTS;
+      state.results.length < count && state.fruitlessAttempts < MAX_EXPENSIVE_CONTACT_ATTEMPTS;
     for (let t = scanStart + 2 * stepMs; t <= scanEnd && states.some(active); t += stepMs) {
       const curr = sep(t);
       let refined: { t: number; sepKm: number } | undefined;
@@ -1302,14 +1323,13 @@ export class OrbitalRelationsCore {
           && prev - 2 * stepMs * maxRelativeSpeed <= state.contactKm + 1e-9 * Math.max(1, prev)) {
           // The minimum depends only on motion. Each ring still searches its own edges and
           // maintains its own suppression, attempt budget, and requested number of windows.
-          refined ??= stepMs === rawStepMs
-            ? this.sampledMinimum(sep, t - stepMs, stepMs)
-            : this.zoomToMinimum(sep, t - stepMs, stepMs);
+          refined ??= this.sampledMinimum(sep, t - stepMs, stepMs);
+          const found = state.results.length;
           const r = this.appendMinimumWindows(sep, refined.t, refined.sepKm,
             state.contactKm, state.minContactKm, edgeStepMs, maxSpanMs,
             now, count, state.partnerName, state.results);
           state.suppressed = r.forwardUnresolved;
-          if (r.didExpensiveWork) { state.expensiveAttempts++; }
+          if (r.didExpensiveWork && state.results.length === found) { state.fruitlessAttempts++; }
         }
       }
       prevPrev = prev; prev = curr;
@@ -1399,6 +1419,16 @@ export class OrbitalRelationsCore {
       partners.push({ kind: 'simple', partner: sibling, synodic, contactKm });
     }
     return partners;
+  }
+
+  /**
+   * The only kind of parent whose motion may be stacked under a child's own orbit. A binary's
+   * members are matched against their barycentre's neighbours; a moon of a planet or star is not
+   * matched against anything outside that body, as its position there can't be predicted well
+   * enough to forecast a contact (issue #155).
+   */
+  private isBarycentre(node: SystemBody): boolean {
+    return node.bodyData.type === BODY_TYPE.Barycentre;
   }
 
   /**
@@ -1497,6 +1527,7 @@ export class OrbitalRelationsCore {
   }
 
   /**
+   * Only for a `body` that is a binary member (see {@link isBarycentre}).
    * Every "aunt/uncle" collision candidate for `body`: a sibling of `body`'s own parent (i.e. a
    * body two colliding siblings would each call a "sibling"), checked against `body`'s exact
    * composite motion — its own orbit superposed on its parent's (see {@link nestedPositionFunction})
@@ -1511,7 +1542,7 @@ export class OrbitalRelationsCore {
    */
   private nestedCollisionPartners(body: SystemBody): CollisionPartnerDescriptor[] {
     const grandparent = body.parent?.parent;
-    if (!body.parent || !grandparent) { return []; }
+    if (!body.parent || !grandparent || !this.isBarycentre(body.parent)) { return []; }
     const parent = body.parent;
 
     const partners: CollisionPartnerDescriptor[] = [];
@@ -1545,6 +1576,7 @@ export class OrbitalRelationsCore {
   }
 
   /**
+   * Only between members of two binaries (see {@link isBarycentre}).
    * Every "cousin" collision candidate for `body`: a child of one of its aunts/uncles (see
    * {@link nestedCollisionPartners}) — i.e. two moons whose parents are themselves siblings, each
    * checked against the *other's* exact composite motion (its own orbit superposed on its
@@ -1558,14 +1590,14 @@ export class OrbitalRelationsCore {
    */
   private cousinCollisionPartners(body: SystemBody): CollisionPartnerDescriptor[] {
     const grandparent = body.parent?.parent;
-    if (!body.parent || !grandparent) { return []; }
+    if (!body.parent || !grandparent || !this.isBarycentre(body.parent)) { return []; }
     const parent = body.parent;
     const bodyRange = this.nestedRangeKm(body.bodyData, parent.bodyData);
 
     const partners: CollisionPartnerDescriptor[] = [];
     for (const aunt of grandparent.subBodies) {
       if (aunt === parent) { continue; }
-      if (aunt.bodyData.type === BODY_TYPE.Ring) { continue; }
+      if (!this.isBarycentre(aunt)) { continue; }
       // Only worth searching this aunt's children as cousins when body's own parent and this
       // aunt are themselves a plausible pair — see siblingsInReach.
       if (!this.siblingsInReach(parent, aunt) && !this.ringsCollide(parent, aunt)) { continue; }
@@ -1603,6 +1635,7 @@ export class OrbitalRelationsCore {
   }
 
   /**
+   * Only for members of a sibling binary (see {@link isBarycentre}).
    * Every "niece/nephew" collision candidate for `body`: a child of one of `body`'s own siblings,
    * checked against *that child's* exact composite motion — its own orbit superposed on its
    * parent's (`body`'s sibling), rather than the sibling's orbit alone. This is the mirror image
@@ -1620,7 +1653,7 @@ export class OrbitalRelationsCore {
     const partners: CollisionPartnerDescriptor[] = [];
     for (const sibling of body.parent.subBodies) {
       if (sibling === body) { continue; }
-      if (sibling.bodyData.type === BODY_TYPE.Ring) { continue; }
+      if (!this.isBarycentre(sibling)) { continue; }
       // Only worth searching this sibling's children as nieces/nephews when body and this
       // sibling are themselves a plausible pair — see siblingsInReach.
       if (!this.siblingsInReach(body, sibling) && !this.ringsCollide(body, sibling)) { continue; }
@@ -1796,7 +1829,7 @@ export class OrbitalRelationsCore {
     windowsFor: (p: CollisionPartnerDescriptor, count: number, horizonMs: number) => CollisionWindow[],
   ): CollisionStatus {
     const none: CollisionStatus = {
-      isCandidate: false, partnerName: null, synodicPeriodDays: null, nextCollision: null, upcomingCollisions: [], combinedRadiiKm: null, simultaneousPartners: [],
+      isCandidate: false, searchedDays: null, partnerName: null, synodicPeriodDays: null, nextCollision: null, upcomingCollisions: [], combinedRadiiKm: null, simultaneousPartners: [],
     };
     const bd = body.bodyData;
     const range = this.orbitalRadialRange(bd);
@@ -1882,8 +1915,12 @@ export class OrbitalRelationsCore {
     }
     const simultaneousPartners = [...groupMembers].filter(n => n !== bd.name && n !== primary.partner.bodyData.name);
 
+    const nestedReachDays = partners.flatMap(p => p.kind === 'nested'
+      ? [this.nestedSearchSpanMs(p.fastPeriodDays, p.slowPeriodDays) / MS_PER_DAY] : []);
+
     return {
       isCandidate: true,
+      searchedDays: nestedReachDays.length ? Math.min(...nestedReachDays) : null,
       partnerName: primary.partner.bodyData.name,
       // A nested pair's true recurrence is quasi-periodic (see nestedContactWindows); its faster
       // component period is the closest single-number stand-in, same as the ring engine's own.
@@ -2060,13 +2097,13 @@ export class OrbitalRelationsCore {
     }
     // Nested: self orbits a real body (its own parent) that is itself a sibling of partner. The
     // cheap radial reject runs before buildNestedPair pays for its position-function closures.
-    if (selfOrbitBody.parent && selfOrbitBody.parent !== partnerOrbitBody && selfOrbitBody.parent.parent === partnerOrbitBody.parent) {
+    if (selfOrbitBody.parent && this.isBarycentre(selfOrbitBody.parent) && selfOrbitBody.parent !== partnerOrbitBody && selfOrbitBody.parent.parent === partnerOrbitBody.parent) {
       if (this.nestedPairOutOfReach(selfOrbitBody.bodyData, selfOrbitBody.parent.bodyData, partnerOrbitBody.bodyData, contactKm)) { return null; }
       const nested = this.buildNestedPair(selfOrbitBody, selfOrbitBody.parent, partnerOrbitBody);
       return nested && { kind: 'nested', ...nested, labelA: self.bodyData.name, labelB: partner.bodyData.name };
     }
     // Symmetric: partner orbits a real body that is itself a sibling of self.
-    if (partnerOrbitBody.parent && partnerOrbitBody.parent !== selfOrbitBody && partnerOrbitBody.parent.parent === selfOrbitBody.parent) {
+    if (partnerOrbitBody.parent && this.isBarycentre(partnerOrbitBody.parent) && partnerOrbitBody.parent !== selfOrbitBody && partnerOrbitBody.parent.parent === selfOrbitBody.parent) {
       if (this.nestedPairOutOfReach(partnerOrbitBody.bodyData, partnerOrbitBody.parent.bodyData, selfOrbitBody.bodyData, contactKm)) { return null; }
       const nested = this.buildNestedPair(partnerOrbitBody, partnerOrbitBody.parent, selfOrbitBody);
       return nested && {
@@ -2321,12 +2358,13 @@ export class OrbitalRelationsCore {
       return result;
     };
 
-    const updateBest = (subjectIndex: number, other: SystemBody, contactKm: number, contactMinKm: number, synodicDays: number, windows: CollisionWindow[]): void => {
+    const updateBest = (subjectIndex: number, other: SystemBody, contactKm: number, contactMinKm: number, synodicDays: number, windows: CollisionWindow[], searchedDays: number | null): void => {
       const current = statuses[subjectIndex];
       if (current.nextCollision && current.nextCollision.days <= windows[0].days) { return; }
       const subject = candidates[subjectIndex];
       statuses[subjectIndex] = {
         isCandidate: true,
+        searchedDays,
         self: this.ringCollisionExtent(subject),
         partner: this.ringCollisionExtent(other),
         combinedRadiiKm: contactKm,
@@ -2339,7 +2377,7 @@ export class OrbitalRelationsCore {
 
     type PendingPair = {
       i: number; j: number; band: { minKm: number; maxKm: number };
-      synodicDays: number; windows: CollisionWindow[];
+      synodicDays: number; windows: CollisionWindow[]; searchedDays: number | null;
     };
     const pending: PendingPair[] = [];
     const nestedGroups = new Map<SystemBody, Map<SystemBody, {
@@ -2399,14 +2437,15 @@ export class OrbitalRelationsCore {
           if (!byPartner) { byPartner = new Map(); nestedGroups.set(orbitA, byPartner); }
           let group = byPartner.get(orbitB);
           if (!group) { group = { pair, entries: [] }; byPartner.set(orbitB, group); }
-          const entry: PendingPair = { i, j, band, synodicDays, windows: [] };
+          const searchedDays = this.nestedSearchSpanMs(pair.fastPeriodDays, pair.slowPeriodDays) / MS_PER_DAY;
+          const entry: PendingPair = { i, j, band, synodicDays, windows: [], searchedDays };
           pending.push(entry);
           group.entries.push({ pending: entry, band: {
             contactKm: band.maxKm, minContactKm: band.minKm, partnerName: pair.labelB,
           } });
           continue;
         }
-        pending.push({ i, j, band, synodicDays, windows });
+        pending.push({ i, j, band, synodicDays, windows, searchedDays: null });
       }
     }
 
@@ -2419,10 +2458,10 @@ export class OrbitalRelationsCore {
       }
     }
     // Preserve the original traversal order, including which partner wins equal-time ties.
-    for (const { i, j, band, synodicDays, windows } of pending) {
+    for (const { i, j, band, synodicDays, windows, searchedDays } of pending) {
       if (windows.length === 0) { continue; }
-      updateBest(i, candidates[j], band.maxKm, band.minKm, synodicDays, windows);
-      updateBest(j, candidates[i], band.maxKm, band.minKm, synodicDays, windows);
+      updateBest(i, candidates[j], band.maxKm, band.minKm, synodicDays, windows, searchedDays);
+      updateBest(j, candidates[i], band.maxKm, band.minKm, synodicDays, windows, searchedDays);
     }
 
     return statuses;
@@ -2431,6 +2470,7 @@ export class OrbitalRelationsCore {
   private emptyRingCollisionStatus(): RingCollisionStatus {
     return {
       isCandidate: false,
+      searchedDays: null,
       self: null,
       partner: null,
       combinedRadiiKm: null,

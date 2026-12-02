@@ -36,7 +36,9 @@ describe('shared nested ring motion', () => {
 
   function eoch(): SystemBody {
     const barycentre = makeBody('Barycentre', null, { type: BODY_TYPE.Barycentre });
+    // A binary in place of Eoch's planet 1, so that 1 a's motion is still stacked through it.
     const body1 = makeBody('1', barycentre, {
+      type: BODY_TYPE.Barycentre,
       semiMajorAxis: 0.0000476744237542346, orbitalEccentricity: 0.0869, orbitalInclination: -3.691517,
       argOfPeriapsis: 246.910533, ascendingNode: -16.844281, meanAnomaly: 46.56284,
       orbitalPeriod: 0.228280919016204, radius: 6363.211, timestamps: ts,

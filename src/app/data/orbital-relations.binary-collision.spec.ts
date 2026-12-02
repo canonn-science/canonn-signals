@@ -77,6 +77,19 @@ describe('OrbitalRelationsCore binary collisions', () => {
     expect(core.detectCollisionStatus(g, now).isCandidate).toBe(false);
   });
 
+  it('reports how far ahead the binary pair was searched', () => {
+    const { g } = rothie();
+    // 300 of the slowest period (the binary's own orbit): reached before the sample cap.
+    expect(core.detectCollisionStatus(g, now).searchedDays).toBeCloseTo(300 * 10.1171054497917, 3);
+  });
+
+  it('does not match a moon of an ordinary planet against anything outside that planet', () => {
+    const { g, bary, i } = rothie();
+    bary.bodyData.type = BODY_TYPE.Planet;
+    expect(core.upcomingContactsWithin(g, 400, now).map(w => w.partnerName)).not.toContain('2 i');
+    expect(core.upcomingContactsWithin(i, 400, now).map(w => w.partnerName)).not.toContain('2 g');
+  });
+
   it('plots a nested partner in a shared frame, dipping inside contact distance at the collision', () => {
     const { g } = rothie();
     const contact = core.detectCollisionStatus(g, now).nextCollision!;

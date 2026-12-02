@@ -57,6 +57,11 @@
         </li>
         }
         }
+        @if (data.searchedDays) {
+        <li><strong>Searched ahead:</strong> {{ data.searchedDays | number:'1.0-0' }} days
+          <span class="hint">— how far collisions involving a binary member are predicted</span>
+        </li>
+        }
       </ul>
     </div>
 

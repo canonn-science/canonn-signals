@@ -105,7 +105,7 @@ describe('collision-worker-api', () => {
     };
     const body1: SystemBody = {
       bodyData: {
-        bodyId: 1, name: '1', id64: 0n, subType: '', type: 'Planet',
+        bodyId: 1, name: '1', id64: 0n, subType: '', type: 'Barycentre',
         semiMajorAxis: 0.0000468578213261962, orbitalEccentricity: 0.198392, orbitalInclination: -4.164512,
         argOfPeriapsis: 173.768076, ascendingNode: -100.3383, meanAnomaly: 233.703906,
         orbitalPeriod: 0.283064148217593, timestamps: ts,

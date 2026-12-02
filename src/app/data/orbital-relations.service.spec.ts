@@ -972,7 +972,7 @@ describe('OrbitalRelationsService', () => {
       };
       const body1: SystemBody = {
         bodyData: {
-          bodyId: 1, name: '1', id64: 0n, subType: '', type: 'Planet',
+          bodyId: 1, name: '1', id64: 0n, subType: '', type: BODY_TYPE.Barycentre,
           semiMajorAxis: 0.0000468578213261962, orbitalEccentricity: 0.198392, orbitalInclination: -4.164512,
           argOfPeriapsis: 173.768076, ascendingNode: -100.3383, meanAnomaly: 233.703906,
           orbitalPeriod: 0.283064148217593, timestamps: ts,
@@ -1015,6 +1015,12 @@ describe('OrbitalRelationsService', () => {
       // each other; this contact is only reachable via 1 a's own composite motion.
       expect(service.detectCollisionStatus(body1, nowHere).isCandidate).toBe(false);
 
+      // The same moon under an ordinary planet is not matched outside that planet (#155).
+      body1.bodyData.type = BODY_TYPE.Planet;
+      expect(service.detectCollisionStatus(moon1a, nowHere).isCandidate).toBe(false);
+      expect(service.detectCollisionStatus(body2, nowHere).isCandidate).toBe(false);
+      body1.bodyData.type = BODY_TYPE.Barycentre;
+
       const status = service.detectCollisionStatus(moon1a, nowHere);
       expect(status.isCandidate).toBe(true);
       expect(status.partnerName).toBe('2');
@@ -1041,7 +1047,7 @@ describe('OrbitalRelationsService', () => {
       };
       const body1: SystemBody = {
         bodyData: {
-          bodyId: 1, name: '1', id64: 0n, subType: '', type: 'Planet',
+          bodyId: 1, name: '1', id64: 0n, subType: '', type: BODY_TYPE.Barycentre,
           semiMajorAxis: 0.0000468578213261962, orbitalEccentricity: 0.198392, orbitalInclination: -4.164512,
           argOfPeriapsis: 173.768076, ascendingNode: -100.3383, meanAnomaly: 233.703906,
           orbitalPeriod: 0.283064148217593, timestamps: ts,
@@ -1156,7 +1162,7 @@ describe('OrbitalRelationsService', () => {
       };
       const parentA: SystemBody = {
         bodyData: {
-          bodyId: 1, name: '6 a', id64: 0n, subType: '', type: BODY_TYPE.Planet,
+          bodyId: 1, name: '6 a', id64: 0n, subType: '', type: BODY_TYPE.Barycentre,
           semiMajorAxis: 0.00415872553977889, orbitalEccentricity: 0.002453, orbitalInclination: 0.009772,
           argOfPeriapsis: 72.842537, ascendingNode: -34.886632, meanAnomaly: 335.35625,
           orbitalPeriod: 2.27556874354167, radius: 1123.50025, timestamps: ts,
@@ -1165,7 +1171,7 @@ describe('OrbitalRelationsService', () => {
       };
       const parentB: SystemBody = {
         bodyData: {
-          bodyId: 2, name: '6 b', id64: 0n, subType: '', type: BODY_TYPE.Planet,
+          bodyId: 2, name: '6 b', id64: 0n, subType: '', type: BODY_TYPE.Barycentre,
           semiMajorAxis: 0.00416885891189136, orbitalEccentricity: 0.000488, orbitalInclination: 0.399202,
           argOfPeriapsis: 230.161054, ascendingNode: 130.820341, meanAnomaly: 62.208231,
           orbitalPeriod: 2.28389097309028, radius: 1322.5515, timestamps: ts,
@@ -1203,68 +1209,6 @@ describe('OrbitalRelationsService', () => {
       expect(cousinWindow!.days).toBeLessThan(230);
     });
 
-    it('does not search a family branch whose own root siblings are radially-overlapping but 3D-apart', () => {
-      // A and B share a radial band (same semiMajorAxis) but a relative tilt holds their orbit
-      // curves apart in 3D — the exact fixture from "does not flag radially-overlapping orbits
-      // that a relative tilt holds 3D-apart" above, so A/B are a genuine non-candidate pair, not
-      // just "far apart" (which the existing cheap radial pre-filter already handles on its own).
-      // Each has a moon with a large-enough orbit that the per-candidate nestedPairOutOfReach
-      // reach filter alone would *not* reject a nested/cousin/niece-nephew search between them —
-      // only the new sibling-proximity gate does. Regression test for the "way too greedy" report:
-      // before this gate, every one of a body's siblings' whole moon families was searched
-      // regardless of whether that sibling was anywhere near it.
-      const star: SystemBody = {
-        bodyData: { bodyId: 0, name: 'Star', id64: 0n, subType: '', type: BODY_TYPE.Star } as CanonnBiostatsBody,
-        subBodies: [], parent: null,
-      };
-      const ts = { meanAnomaly: '2026-01-01T00:00:00Z' } as CanonnBiostatsBody['timestamps'];
-      const bodyA: SystemBody = {
-        bodyData: {
-          bodyId: 1, name: 'A', id64: 0n, subType: '', type: 'Planet',
-          orbitalPeriod: 10, semiMajorAxis: 1, orbitalEccentricity: 0.001, radius: 3000,
-          orbitalInclination: 0, ascendingNode: 0, argOfPeriapsis: 0, meanAnomaly: 0, timestamps: ts,
-        } as CanonnBiostatsBody,
-        subBodies: [], parent: star,
-      };
-      const bodyB: SystemBody = {
-        bodyData: {
-          bodyId: 2, name: 'B', id64: 0n, subType: '', type: 'Planet',
-          orbitalPeriod: 11, semiMajorAxis: 1, orbitalEccentricity: 0.001, radius: 3000,
-          orbitalInclination: 60, ascendingNode: 90, argOfPeriapsis: 0, meanAnomaly: 0, timestamps: ts,
-        } as CanonnBiostatsBody,
-        subBodies: [], parent: star,
-      };
-      star.subBodies = [bodyA, bodyB];
-      expect(service.detectCollisionStatus(bodyA, Date.now()).isCandidate).toBe(false); // sanity: A/B don't collide
-      const moonA: SystemBody = {
-        bodyData: {
-          bodyId: 3, name: 'A a', id64: 0n, subType: '', type: 'Planet',
-          orbitalPeriod: 5, semiMajorAxis: 0.05, orbitalEccentricity: 0, radius: 1000,
-          orbitalInclination: 0, ascendingNode: 0, argOfPeriapsis: 0, meanAnomaly: 0, timestamps: ts,
-        } as CanonnBiostatsBody,
-        subBodies: [], parent: bodyA,
-      };
-      const moonB: SystemBody = {
-        bodyData: {
-          bodyId: 4, name: 'B a', id64: 0n, subType: '', type: 'Planet',
-          orbitalPeriod: 5, semiMajorAxis: 0.05, orbitalEccentricity: 0, radius: 1000,
-          orbitalInclination: 0, ascendingNode: 0, argOfPeriapsis: 0, meanAnomaly: 0, timestamps: ts,
-        } as CanonnBiostatsBody,
-        subBodies: [], parent: bodyB,
-      };
-      bodyA.subBodies = [moonA];
-      bodyB.subBodies = [moonB];
-
-      const priv = service as unknown as {
-        nestedCollisionPartners(body: SystemBody): unknown[];
-        cousinCollisionPartners(body: SystemBody): unknown[];
-        nieceNephewCollisionPartners(body: SystemBody): unknown[];
-      };
-      expect(priv.nestedCollisionPartners(moonA)).toEqual([]); // moonA vs aunt B
-      expect(priv.cousinCollisionPartners(moonA)).toEqual([]); // moonA vs cousin moonB (via aunt B)
-      expect(priv.nieceNephewCollisionPartners(bodyA)).toEqual([]); // A vs niece moonB (via sibling B)
-    });
-
     /** The same real Swoiwns TR-T b8-1 6/6a/6b/6aa/6ba family used by the "cousin" test above. */
     function swoiwnsFamily(): { grandparent: SystemBody; parentA: SystemBody; parentB: SystemBody; cousinA: SystemBody; cousinB: SystemBody } {
       const ts = { meanAnomaly: '2026-03-31T02:37:13Z' } as CanonnBiostatsBody['timestamps'];
@@ -1274,7 +1218,7 @@ describe('OrbitalRelationsService', () => {
       };
       const parentA: SystemBody = {
         bodyData: {
-          bodyId: 1, name: '6 a', id64: 0n, subType: '', type: BODY_TYPE.Planet,
+          bodyId: 1, name: '6 a', id64: 0n, subType: '', type: BODY_TYPE.Barycentre,
           semiMajorAxis: 0.00415872553977889, orbitalEccentricity: 0.002453, orbitalInclination: 0.009772,
           argOfPeriapsis: 72.842537, ascendingNode: -34.886632, meanAnomaly: 335.35625,
           orbitalPeriod: 2.27556874354167, radius: 1123.50025, timestamps: ts,
@@ -1283,7 +1227,7 @@ describe('OrbitalRelationsService', () => {
       };
       const parentB: SystemBody = {
         bodyData: {
-          bodyId: 2, name: '6 b', id64: 0n, subType: '', type: BODY_TYPE.Planet,
+          bodyId: 2, name: '6 b', id64: 0n, subType: '', type: BODY_TYPE.Barycentre,
           semiMajorAxis: 0.00416885891189136, orbitalEccentricity: 0.000488, orbitalInclination: 0.399202,
           argOfPeriapsis: 230.161054, ascendingNode: 130.820341, meanAnomaly: 62.208231,
           orbitalPeriod: 2.28389097309028, radius: 1322.5515, timestamps: ts,
@@ -1328,7 +1272,6 @@ describe('OrbitalRelationsService', () => {
         expect(batch[i]).toEqual(service.detectCollisionStatus(byName.get(name)!, nowHere));
       });
       // Sanity: the real pairs found earlier are still all present in the batch.
-      expect(batch.find((_, i) => flatOrder[i] === '6 a')!.partnerName).toBe('6 b');
       expect(batch.find((_, i) => flatOrder[i] === '6 a a')!.upcomingCollisions.some(w => w.partnerName === '6 b a')).toBe(true);
       // Genuinely slow: the batch call plus five more independent full (Infinity-horizon) searches
       // over the real Swoiwns data, each ~1-2s (see the perf investigation this fixture also backs).
@@ -1353,9 +1296,8 @@ describe('OrbitalRelationsService', () => {
       const perBodyCalls = spy.mock.calls.length;
       spy.mockRestore();
 
-      // Four unique pairs need nestedContactWindows (6aa↔6b, 6ba↔6a, 6aa↔6ba, plus the group-
-      // membership check doesn't use it); computed per-body that's up to 2x since each of the two
-      // moons' pairs is discovered from both sides.
+      // The one nested pair (6aa↔6ba) is discovered from both sides, so computing per body
+      // searches it twice.
       expect(batchCalls).toBeGreaterThan(0);
       expect(batchCalls).toBeLessThan(perBodyCalls);
       // Genuinely slow: three full (Infinity-horizon) passes over the real Swoiwns data.
@@ -1406,7 +1348,7 @@ describe('OrbitalRelationsService', () => {
         meanAnomaly: 180, semiMajorAxis: 1, timestamps: { meanAnomaly: '2026-06-27T00:00:00Z' } as any,
       };
       const bodyA: SystemBody = {
-        bodyData: { bodyId: 1, name: 'A', id64: 0n, subType: '', type: 'Planet', ...shared, orbitalPeriod: 100, radius: 0 } as CanonnBiostatsBody,
+        bodyData: { bodyId: 1, name: 'A', id64: 0n, subType: '', type: BODY_TYPE.Barycentre, ...shared, orbitalPeriod: 100, radius: 0 } as CanonnBiostatsBody,
         subBodies: [], parent: barycentre,
       };
       const bodyB: SystemBody = {

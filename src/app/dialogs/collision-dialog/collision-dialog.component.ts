@@ -60,6 +60,8 @@ export interface CollisionDialogData {
    * data needed to place them in time, in which case the diagram is hidden.
    */
   separationDiagram?: SynodicDiagramInput | null;
+  /** Days ahead binary-member pairs were searched; null or absent when none are involved. */
+  searchedDays?: number | null;
 }
 
 /**
